@@ -1,0 +1,11 @@
+release/main.o
+release/mainwindow.o
+release/InstructionParser.o
+release/VarIdTable.o
+release/fractalwidget.o
+release/intsructions.o
+release/turtleContext.o
+release/moc_Turtle.o
+release/moc_TurtleManager.o
+release/moc_fractalwidget.o
+release/moc_mainwindow.o

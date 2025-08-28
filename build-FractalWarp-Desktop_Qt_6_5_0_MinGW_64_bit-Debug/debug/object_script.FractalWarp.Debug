@@ -1,0 +1,11 @@
+debug/main.o
+debug/mainwindow.o
+debug/InstructionParser.o
+debug/VarIdTable.o
+debug/fractalwidget.o
+debug/intsructions.o
+debug/turtleContext.o
+debug/moc_Turtle.o
+debug/moc_TurtleManager.o
+debug/moc_fractalwidget.o
+debug/moc_mainwindow.o
