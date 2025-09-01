@@ -57,4 +57,4 @@ debug/
 saves/
 
 # Build output
-build*
+build*/*
