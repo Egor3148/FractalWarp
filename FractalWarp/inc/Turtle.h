@@ -55,8 +55,16 @@ public:
         callStack.clear();
     }
 
+    void initialize(const QPointF& startPos, double startAngle,
+                    const QVector<Instruction>& instructions,
+                    const QMap<int, double>& initialVars)
+    {
+        initialize(startPos, startAngle, instructions);
+        this->currentContext.variables = initialVars;
+    }
+
     // Execute one iteration
-    bool executeIteration(QPainter& painter)
+    bool executeIteration(QPainter& painter, const QSize& widgetSize)
     {
         if (killed) return false;
 
@@ -68,7 +76,7 @@ public:
         // Execute instructions
         while (currentContext.instructionPointer < currentContext.instructions.size() && !killed)
         {
-            if (!executeNextInstruction(painter))
+            if (!executeNextInstruction(painter, widgetSize))
             {
                 break;
             }
@@ -84,7 +92,7 @@ public:
     }
 
     // Execute following instruction
-    bool executeNextInstruction(QPainter& painter)
+    bool executeNextInstruction(QPainter& painter, const QSize& widgetSize)
     {
         if (killed || currentContext.instructionPointer >= currentContext.instructions.size()) // In this case nothing is to be executed
         {
@@ -94,7 +102,7 @@ public:
         const Instruction& instr = currentContext.instructions[currentContext.instructionPointer];
         currentContext.instructionPointer++;
 
-        return executeInstruction(instr, painter);
+        return executeInstruction(instr, painter, widgetSize);
     }
 
     // Cursor lifetime management
@@ -107,7 +115,9 @@ public:
 
         if (copyCurrentState) // Current context will be set to the copy, including instructions and variables
         {
-            (*newTurtle_ptr).currentContext = currentContext;
+            (*newTurtle_ptr).currentContext = iterationContext;
+            (*newTurtle_ptr).currentContext.position = this->currentContext.position;
+            (*newTurtle_ptr).currentContext.angle = this->currentContext.angle;
         } else // Context of the beginning of current iteration will be set
         {
             (*newTurtle_ptr).currentContext = iterationContext;
@@ -131,14 +141,14 @@ signals:
     void branchRequested(bool withCurrentState);
 
     void boundsUpdated(const FractalBounds& bounds);
-    void outOfBounds(const QPointF& position);
+    void outOfBounds(const QPointF& position, const QSize& widgetSize);
 
 private:
 
     // ---- Instructions execution methods
 
     // Execute byte-code instruction
-    bool executeInstruction(const Instruction& instr, QPainter& painter)
+    bool executeInstruction(const Instruction& instr, QPainter& painter, const QSize& widgetSize)
     {
         switch (instr.getOpCode())
         {
@@ -151,11 +161,11 @@ private:
             break;
 
         case OP_FWD:
-            moveForward(getOperandValue(instr), painter);
+            moveForward(getOperandValue(instr), painter, widgetSize);
             break;
 
         case OP_BWD:
-            moveBackward(getOperandValue(instr), painter);
+            moveBackward(getOperandValue(instr), painter, widgetSize);
             break;
 
         case OP_ROT:
@@ -186,7 +196,7 @@ private:
             break;
 
         case OP_CALL_PREV:
-            executeCallPrev(painter);
+            executeCallPrev(painter, widgetSize);
             break;
 
         case OP_BRANCH:
@@ -408,7 +418,7 @@ private:
     }
 
     // Call previous iteration: for recursive drawings
-    void executeCallPrev(QPainter& painter)
+    void executeCallPrev(QPainter& painter, const QSize& widgetSize)
     {
         if (stateStack.isEmpty())
         {
@@ -440,7 +450,7 @@ private:
             const Instruction& instr = currentContext.instructions[currentContext.instructionPointer];
             currentContext.instructionPointer++;
 
-            if (!executeInstruction(instr, painter))
+            if (!executeInstruction(instr, painter, widgetSize))
             {
                 break; // If killed, abort execution
             }
@@ -455,7 +465,7 @@ private:
 
     // ---- Move and rotate methods ----
 
-    void moveForward(double distance, QPainter& painter)
+    void moveForward(double distance, QPainter& painter, const QSize& widgetSize)
     {
         double angleRad = qDegreesToRadians(currentContext.angle);
         QPointF newPosition = currentContext.position +
@@ -472,20 +482,21 @@ private:
         // Fractal bounds update
         bounds.update(newPosition);
         emit boundsUpdated(bounds);
+        emit positionChanged(newPosition);
 
         // If something went wrong and bounds are not actually bounds
         if (!bounds.contains(newPosition, 0))
         {
-            emit outOfBounds(newPosition);
+            emit outOfBounds(newPosition, widgetSize);
         }
 
 
         emit positionChanged(newPosition);
     }
 
-    void moveBackward(double distance, QPainter& painter)
+    void moveBackward(double distance, QPainter& painter, const QSize& widgetSize)
     {
-        moveForward(-distance, painter);
+        moveForward(-distance, painter, widgetSize);
     }
 
     void rotate(double angleDelta)

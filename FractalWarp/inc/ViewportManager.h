@@ -7,79 +7,90 @@
 #include <QTransform>
 
 
-class ViewportManager : public QObject
-{
+class ViewportManager : public QObject {
     Q_OBJECT
 
-private:
-    FractalBounds bounds;
-    QSize widgetSize;
-    double scale;
-    bool needCentering;
-
 public:
-    ViewportManager(QObject* parent = nullptr) : QObject(parent), scale(1.0), needCentering(true) {}
+    ViewportManager(QObject* parent = nullptr)
+        : QObject(parent), scale(1.0), autoScale(true), autoCenter(true),
+        scaleMargin(0.1) // 10%
+    {}
 
-    // Gets transformation modifier for scaling and centering
-    QTransform getTransform(const QSize& widgetSize, const FractalBounds& fractalBounds)
-    {
+    QTransform getTransform(const QSize& widgetSize) {
         QTransform transform;
 
-        // 1) Scaling by (1.1) to leave some padding
-        if (!(bounds.getIsEmpty()))
-        {
-            double fractalWidth = fractalBounds.getWidth();
-            double fractalHeight = fractalBounds.getHeight();
-
-            double widgetWidth = widgetSize.width();
-            double widgetHeight = widgetSize.height();
-
-            // Scaling has to be equal for both axis,
-            // so maximum is taken
-            double scaleX = widgetWidth / (fractalWidth * 1.1);
-            double scaleY = widgetHeight / (fractalHeight * 1.1);
-            scale = qMax(scaleX, scaleY);
-
-            // Scaling multiplier constrains
-            // MARK: Is it really necessary?
-            scale = qBound(0.01, scale, 100.0);
+        if (autoScale && !bounds.getIsEmpty()) {
+            adjustScaleAutomatically(widgetSize);
         }
 
         transform.scale(scale, scale);
 
-        // 2) Center fractal by 4 bonds;
-        //    Move image by (widgetCener - fractalCenter)
-        if (!bounds.getIsEmpty())
-        {
-            QPointF fractalCenter = fractalBounds.getCenter();
-            QPointF widgetCenter(widgetSize.width() / (2 * scale),
-                                 widgetSize.height() / (2 * scale));
-
-            QPointF translation = widgetCenter - fractalCenter;
-            transform.translate(translation.x(), translation.y());
+        if (autoCenter && !bounds.getIsEmpty()) {
+            centerTransform(transform, widgetSize);
         }
 
         return transform;
     }
 
-    // Update current fractal bonds: used for fractal center recalc
-    void updateBounds(const FractalBounds& newBounds)
-    {
+    void updateBounds(const FractalBounds& newBounds) {
         bounds = newBounds;
-        needCentering = true;
+        if (autoScale || autoCenter) {
+            emit transformChanged();
+        }
     }
 
-    // Update widget size data: used for widget center recalc
-    void widgetResized(const QSize& newSize)
-    {
-        widgetSize = newSize;
-        needCentering = true;
+    void checkBounds(const QPointF& point, const QSize& widgetSize) {
+        if (!bounds.contains(point)) {
+            bounds.update(point);
+            if (autoScale) {
+                adjustScaleAutomatically(widgetSize);
+            }
+            emit transformChanged();
+        }
     }
 
-    double getScale() const
-    {
-        return scale;
+    void setAutoScale(bool enabled) {
+        autoScale = enabled;
+        emit transformChanged();
     }
+    void setAutoCenter(bool enabled) {
+        autoCenter = enabled;
+        emit transformChanged();
+    }
+
+    bool getAutoScale() const { return autoScale; }
+    bool getAutoCenter() const { return autoCenter; }
+
+signals:
+    void transformChanged();
+
+private:
+    void adjustScaleAutomatically(const QSize& widgetSize) {
+        double fractalWidth = bounds.getWidth();
+        double fractalHeight = bounds.getHeight();
+
+        if (fractalWidth > 0 && fractalHeight > 0) {
+            double scaleX = widgetSize.width() / (fractalWidth * (1.0 + scaleMargin));
+            double scaleY = widgetSize.height() / (fractalHeight * (1.0 + scaleMargin));
+            scale = qMin(scaleX, scaleY);
+            scale = qBound(0.001, scale, 1000.0);
+        }
+    }
+
+    void centerTransform(QTransform& transform, const QSize& widgetSize) {
+        QPointF fractalCenter = bounds.getCenter();
+        QPointF widgetCenter(widgetSize.width() / (2 * scale),
+                             widgetSize.height() / (2 * scale));
+
+        QPointF translation = widgetCenter - fractalCenter;
+        transform.translate(translation.x(), translation.y());
+    }
+
+    double scale;
+    bool autoScale;
+    bool autoCenter;
+    double scaleMargin;
+    FractalBounds bounds;
 };
 
 #endif // VIEWPORTMANAGER_H

@@ -7,6 +7,7 @@
 #include <QApplication>
 #include <QMessageBox>
 #include <QMenu>
+#include <QTimer>
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -25,16 +26,78 @@ MainWindow::MainWindow(QWidget *parent)
     , stopButton(nullptr)
     , clearButton(nullptr)
     , saveAnimationButton(nullptr)
+    , turtleManager(nullptr)
+    , parser(nullptr)
+    , stringTable(nullptr)
+    , animationTimer(nullptr)
 {
+    stringTable = new StringTable();
+    parser = new InstructionParser(*stringTable);
+    turtleManager = new TurtleManager(*stringTable, this);
+    animationTimer = new QTimer(this);
+
     setupUI();
     setupMenu();
     setupToolBar();
     setupStatusBar();
+
+    // Animation end slot connection
+    connect(fractalWidget, &FractalWidget::iterationsComplete, this, &MainWindow::onIterationsComplete);
 }
 
 MainWindow::~MainWindow()
 {
-    // Все виджеты будут автоматически удалены благодаря иерархии parent-child
+
+}
+
+StringTable getStringTable()
+{
+    // TODO: Получение StringTable из виджета с переменными
+    return StringTable();
+}
+
+/**
+* @brief processes initial variables
+* @details Fills stringTable (Var ID to var name)
+* @details Gets initial values to pass them to context
+* @return QMap object with var IDs and corresponding values
+*/
+QMap<int, double> MainWindow::getInitialVariables()
+{
+    QMap<int, double> variables;
+    QString globalVarsText = globalVarsEditor->toPlainText();
+
+    QTextStream stream(&globalVarsText);
+    QString line;
+
+    while (stream.readLineInto(&line))
+    {
+        line = line.trimmed();
+
+        // Comments => skip
+        if (line.isEmpty() || line.startsWith("//"))
+        {
+            continue;
+        }
+
+        // 1) Fill stringTable
+        int equalsPos = line.indexOf('=');
+        if (equalsPos > 0)
+        {
+            QString varName = line.left(equalsPos).trimmed();
+            QString valueStr = line.mid(equalsPos + 1).trimmed();
+
+            bool ok;
+            double value = valueStr.toDouble(&ok);
+            if (ok)
+            {
+                int varId = stringTable->addString(varName);
+                variables[varId] = value;
+            }
+        }
+    }
+
+    return variables;
 }
 
 void MainWindow::setupUI()
@@ -154,7 +217,6 @@ void MainWindow::setupMenu()
     connect(saveAnimationAction, &QAction::triggered, this, &MainWindow::onSaveAnimationButtonClicked);
 
     QMenu *viewMenu = menuBar()->addMenu(tr("Вид"));
-    // Действия для показа/скрытия панелей
 
     QMenu *helpMenu = menuBar()->addMenu(tr("Справка"));
     QAction *aboutAction = new QAction(tr("О программе"), this);
@@ -195,20 +257,72 @@ void MainWindow::setupStatusBar()
 
 void MainWindow::onStartButtonClicked()
 {
-    logOutput->appendPlainText(tr("Запуск отрисовки..."));
-    // TODO: Реализовать запуск интерпретатора
+ logOutput->appendPlainText(tr("Запуск отрисовки..."));
+
+    try {
+        // 1) Compiling
+        // TODO: Compiling
+
+
+        // Initial variables
+        QMap<int, double> initialVars = getInitialVariables();
+
+        QVector<Instruction> instructions;
+        // TODO: Построчный парсинг из виджета для ввода
+        /**
+        instructions.append(Instruction(OP_PEN_DOWN,         TYPE_NONE));
+        instructions.append(Instruction(OP_FWD,              TYPE_CONST, 20));
+        instructions.append(Instruction(OP_ROT,              TYPE_CONST, 45));
+        instructions.append(Instruction(OP_BRANCH_CLONE,     TYPE_NONE));
+        instructions.append(Instruction(OP_ROT,              TYPE_CONST, -90));
+        instructions.append(Instruction(OP_BRANCH_CLONE,     TYPE_NONE));
+        instructions.append(Instruction(OP_ROT,              TYPE_CONST, 45));
+        instructions.append(Instruction(OP_KILL,             TYPE_NONE));
+        /**/
+        /**/
+        QString code = this->loopBodyEditor->toPlainText();
+        QString line;
+        QTextStream in(&code);
+
+        while(in.readLineInto(&line))
+        {
+            instructions.push_back(parser->parseCommand(line));
+        }
+        /**/
+
+        // Turtle position initialization
+        QPointF startPos(cursorXSpinBox->value(), cursorYSpinBox->value());
+        double startAngle = cursorAngleSpinBox->value();
+
+        // turtleManager with one start turtle initialization
+        fractalWidget->getTurtleManager_ptr()->initialize(startPos, startAngle, instructions, initialVars);
+
+        // Animation start (rendered in fractalWidget)
+        fractalWidget->startAnimation(this->iterationsSpinBox->value(), this->restartCheckBox->isChecked(), delaySpinBox->value());
+
+        logOutput->appendPlainText(tr("Инициализация завершена. Запуск анимации..."));
+
+    } catch (const std::exception& e) {
+        logOutput->appendPlainText(tr("Ошибка компиляции: ") + QString::fromUtf8(e.what()));
+    }
 }
 
 void MainWindow::onStopButtonClicked()
 {
     logOutput->appendPlainText(tr("Остановка отрисовки..."));
-    // TODO: Реализовать остановку интерпретатора
+
+    fractalWidget->stopAnimation();
+    //disconnect(fractalWidget, &FractalWidget::frameRequested,
+    //           this, &MainWindow::onAnimationFrameRequested);
+
+    //animationTimer->stop();
 }
 
 void MainWindow::onClearButtonClicked()
 {
     logOutput->appendPlainText(tr("Очистка холста..."));
     fractalWidget->clearImage();
+    animationTimer->stop();
 }
 
 void MainWindow::onSaveAnimationButtonClicked()
@@ -216,3 +330,19 @@ void MainWindow::onSaveAnimationButtonClicked()
     logOutput->appendPlainText(tr("Запрос на сохранение анимации..."));
     // TODO: Реализовать диалог сохранения и запись GIF/видео
 }
+
+
+
+void MainWindow::onIterationsComplete()
+{
+    fractalWidget->stopAnimation();
+    if(this->restartCheckBox->isChecked())
+    {
+        this->fractalWidget->clearImage();
+        onStartButtonClicked();
+
+    }
+
+}
+
+

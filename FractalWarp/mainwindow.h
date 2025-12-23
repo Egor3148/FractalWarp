@@ -16,6 +16,12 @@
 #include <QHBoxLayout>
 #include <QPushButton>
 
+#include "inc/InstructionParser.h"
+#include "inc/fractalwidget.h"
+#include "inc/TurtleManager.h"
+#include "inc/VarIdTable.h"
+
+
 class FractalWidget;
 
 class MainWindow : public QMainWindow
@@ -32,11 +38,16 @@ private slots:
     void onClearButtonClicked();
     void onSaveAnimationButtonClicked();
 
+    void onIterationsComplete();
+
 private:
     void setupUI();
     void setupMenu();
     void setupStatusBar();
     void setupToolBar();
+
+    StringTable getStringTable();
+    QMap<int, double> getInitialVariables();
 
     // Центральные виджеты
     FractalWidget *fractalWidget;
@@ -62,6 +73,12 @@ private:
     QPushButton *stopButton;
     QPushButton *clearButton;
     QPushButton *saveAnimationButton;
+
+    // Добавляем менеджеры и таймер
+    TurtleManager *turtleManager;
+    InstructionParser *parser;
+    StringTable *stringTable;
+    QTimer *animationTimer;
 };
 
 #endif // MAINWINDOW_H
